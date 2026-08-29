@@ -127,14 +127,14 @@ for the same URL share a single fetch.
 
 ## Client configuration
 
-### Zed and Claude Desktop
+### Claude Desktop standard (`mcpServers`)
 
-Both clients use the same `mcp-dom-extract` entry — only the enclosing key
-differs (`mcp_servers` in Zed, `mcpServers` in Claude Desktop):
+This is the format used by Claude Desktop, Cherry Studio and most MCP clients
+(the emerging standard):
 
 ```json
 {
-  "mcp_servers": {
+  "mcpServers": {
     "mcp-dom-extract": {
       "command": "npx",
       "args": ["-y", "--allow-git=all", "github:Llamatron2112/mcp-dom-extract"]
@@ -142,6 +142,8 @@ differs (`mcp_servers` in Zed, `mcpServers` in Claude Desktop):
   }
 }
 ```
+
+> Zed uses the same entry under the `mcp_servers` key instead.
 
 ## Distribution from GitHub
 
