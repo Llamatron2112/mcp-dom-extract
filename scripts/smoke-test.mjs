@@ -4,19 +4,24 @@ import { spawn } from "node:child_process";
 import http from "node:http";
 
 const HTML = `<!doctype html>
-<html lang="fr">
-  <head><title>Page de démo</title></head>
+<html lang="en">
+  <head><title>Demo page</title></head>
   <body>
     <article class="product">
-      <h1 class="name">Widget Fancy</h1>
-      <p class="price">19,99 €</p>
-      <a class="buy-link" href="/buy?id=42">Acheter</a>
-      <ul class="features"><li>Fiable</li><li>Rapide</li><li>Économique</li></ul>
+      <h1 class="name">Fancy Widget</h1>
+      <p class="price">$19.99</p>
+      <a class="buy-link" href="/buy?id=42">Buy</a>
+      <ul class="features"><li>Reliable</li><li>Fast</li><li>Economical</li></ul>
     </article>
   </body>
 </html>`;
 
-const httpServer = http.createServer((_req, res) => {
+const httpServer = http.createServer((req, res) => {
+  if (req.url === "/robots.txt") {
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("User-Agent: *\nDisallow: /private/\nAllow: /\n");
+    return;
+  }
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
   res.end(HTML);
 });
@@ -97,8 +102,8 @@ send({
     arguments: {
       url: URL,
       targets: [
-        { name: "price", keywords: ["19,99"] },
-        { name: "buy_link", keywords: ["Acheter"] },
+        { name: "price", keywords: ["19.99"] },
+        { name: "buy_link", keywords: ["Buy"] },
       ],
     },
   },
@@ -115,6 +120,19 @@ send({
         { name: "price", css: ".price" },
         { name: "missing", css: ".does-not-exist" },
       ],
+    },
+  },
+});
+// Disallowed by the fixture robots.txt (Disallow: /private/) → must error.
+send({
+  jsonrpc: "2.0",
+  id: 8,
+  method: "tools/call",
+  params: {
+    name: "extract_data_from_url",
+    arguments: {
+      url: `${URL}private/`,
+      selectors: [{ name: "x", css: "body" }],
     },
   },
 });

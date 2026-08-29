@@ -1,7 +1,7 @@
 {
   "name": "mcp-dom-extract",
   "version": "0.1.0",
-  "description": "Serveur MCP qui télécharge une page web et extrait des données précises du DOM via des sélecteurs CSS",
+  "description": "MCP server that downloads a web page and extracts precise data from the DOM via CSS selectors",
   "type": "module",
   "bin": {
     "mcp-dom-extract": "./dist/index.js"
@@ -15,7 +15,9 @@
     "dev": "tsx src/index.ts",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "smoke": "node scripts/smoke-test.mjs"
+    "smoke": "node scripts/smoke-test.mjs",
+    "test:robots": "node scripts/test-robots.mjs",
+    "test": "npm run test:robots && npm run smoke"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",

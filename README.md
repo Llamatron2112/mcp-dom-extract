@@ -1,81 +1,98 @@
 # mcp-dom-extract
 
-Serveur MCP qui télécharge une page web, parse son DOM et extrait des données
-précises via des sélecteurs CSS, puis retourne le résultat structuré (JSON) au client.
+MCP server that downloads a web page, parses its DOM and extracts precise data
+via CSS selectors, then returns the structured result (JSON) to the client.
 
-## Prérequis
+## Requirements
 
 - Node.js ≥ 20.18.1
 
-## Installation et développement
+## Installation and development
 
 ```bash
 npm install
-npm run build   # compile src/ → dist/
-npm run dev     # lance le serveur en watch (tsx)
-npm run smoke   # test de bout en bout contre une page locale
+npm run build   # compiles src/ → dist/
+npm run dev     # runs the server in watch mode (tsx)
+npm run smoke   # end-to-end test against a local page
 ```
 
-## Outils exposés
+## Exposed tools
 
 ### `extract_data_from_url`
 
-Télécharge une page et extrait des valeurs via des sélecteurs CSS.
+Downloads a page and extracts values via CSS selectors.
 
-| Paramètre | Type | Description |
+| Parameter | Type | Description |
 |---|---|---|
-| `url` | string | URL absolue de la page |
-| `selectors` | array | Liste `{ name, css, attribute?, multiple? }` |
+| `url` | string | Absolute URL of the page |
+| `selectors` | array | List of `{ name, css, attribute?, multiple? }` |
 
-- `attribute` : si présent (ex. `href`, `src`), retourne la valeur de l'attribut
-  au lieu du texte.
-- `multiple` : si `true`, retourne un tableau de toutes les correspondances.
+- `attribute`: if set (e.g. `href`, `src`), returns the attribute value
+  instead of the text.
+- `multiple`: if `true`, returns an array of all matches.
 
 ### `extract_page_text`
 
-Télécharge une page et retourne son texte lisible, optionnellement limité à un
-sélecteur CSS et tronqué à `max_length` caractères.
+Downloads a page and returns its readable text, optionally scoped to a CSS
+selector and truncated to `max_length` characters.
 
 ### `inspect_page_structure`
 
-Retourne un **plan condensé du DOM** — tags, ids, classes, échantillons de
-texte tronqués, frères identiques agrégés (`count` + `samples`) — pour choisir
-les sélecteurs pertinents **sans charger la page entière dans le contexte**.
+Returns a **condensed DOM outline** — tags, ids, classes, truncated text
+samples, repeated identical siblings aggregated (`count` + `samples`) — to pick
+relevant selectors **without loading the full page into the context**.
 
-| Paramètre | Défaut | Description |
+| Parameter | Default | Description |
 |---|---|---|
-| `max_nodes` | 200 | Nombre max d'entrées de l'outline |
-| `max_text_length` | 40 | Longueur max de chaque échantillon |
+| `max_nodes` | 200 | Maximum number of outline entries |
+| `max_text_length` | 40 | Maximum length of each sample |
 
 ### `discover_selectors`
 
-Le modèle décrit ce qu'il cherche avec des **mots-clés** ; le serveur scanne le
-DOM et retourne les sélecteurs candidats dont le texte correspond, avec un
-échantillon. Aucune page entière n'entre dans le contexte.
+The model describes what it is looking for with **keywords**; the server scans
+the DOM and returns candidate selectors whose text matches, with a sample. No
+full page enters the context.
 
 ```json
 {
-  "url": "https://example.com/produit",
+  "url": "https://example.com/product",
   "targets": [
-    { "name": "price", "keywords": ["19,99", "€", "prix"] },
-    { "name": "name", "keywords": ["Widget", "produit"] }
+    { "name": "price", "keywords": ["19.99", "$", "price"] },
+    { "name": "name", "keywords": ["Widget", "product"] }
   ]
 }
 ```
 
 ### `probe_selectors`
 
-Vérifie des sélecteurs à moindre coût : pour chacun, retourne le **nombre de
-correspondances** et un échantillon de la première, pour affiner avant
-l'extraction finale.
+Checks selectors at low cost: for each, returns the **number of matches** and a
+sample of the first one, to refine before the final extraction.
 
-## Flux recommandé
+## Recommended flow
 
-1. **`discover_selectors`** (ou `inspect_page_structure`) → sélecteurs candidats
-2. **`probe_selectors`** → vérification et raffinement
-3. **`extract_data_from_url`** → données finales structurées
+1. **`discover_selectors`** (or `inspect_page_structure`) → candidate selectors
+2. **`probe_selectors`** → verification and refinement
+3. **`extract_data_from_url`** → final structured data
 
-## Configuration client
+## robots.txt compliance (RFC 9309)
+
+Before each fetch, the server checks `/robots.txt` of the target origin and
+applies the rules of the `mcp-dom-extract` group (or `*` if no specific group
+exists). The cache is 24 h per origin, per the RFC.
+
+- **404 / 4xx errors** → access allowed (the file is "unavailable").
+- **5xx / network / timeout errors** → extraction blocked: the file is
+  "unreachable", RFC 9309 requires a complete disallow.
+- **Parsing limit** of 512 KiB (the RFC requires at least 500 KiB).
+- **`crawl-delay`** is not supported (non-standard extension outside RFC 9309).
+
+To disable the check (e.g. for internal test sites):
+
+```bash
+MCP_DOM_EXTRACT_IGNORE_ROBOTS=1 node dist/index.js
+```
+
+## Client configuration
 
 ### Zed (`settings.json`)
 
@@ -84,7 +101,7 @@ l'extraction finale.
   "mcp_servers": {
     "mcp-dom-extract": {
       "command": "npx",
-      "args": ["-y", "github:VOTRE-USER/mcp-dom-extract"]
+      "args": ["-y", "github:Llamatron2112/mcp-dom-extract"]
     }
   }
 }
@@ -97,23 +114,23 @@ l'extraction finale.
   "mcpServers": {
     "mcp-dom-extract": {
       "command": "npx",
-      "args": ["-y", "github:VOTRE-USER/mcp-dom-extract"]
+      "args": ["-y", "github:Llamatron2112/mcp-dom-extract"]
     }
   }
 }
 ```
 
-## Distribution depuis GitHub
+## Distribution from GitHub
 
-Pour que `npx github:user/mcp-dom-extract` fonctionne sans étape de build côté
-client, il faut **committer le dossier `dist/`** généré par `npm run build`.
-Le champ `bin` de `package.json` pointe vers `dist/index.js`.
+For `npx github:user/mcp-dom-extract` to work without a build step on the
+client side, the **`dist/` folder** generated by `npm run build` must be
+committed. The `bin` field of `package.json` points to `dist/index.js`.
 
-## Limites connues
+## Known limitations
 
-- Pages rendues en JavaScript (SPA) : le contenu généré côté client n'est pas
-  visible sans navigateur headless (Playwright serait un ajout futur).
-- Respectez `robots.txt` et les conditions d'utilisation des sites ciblés ;
-  ce serveur envoie un User-Agent identifiable et un timeout de 20 s.
-- L'encodage des pages est détecté par cheerio ; les pages en charset exotique
-  peuvent être mal décodées.
+- JavaScript-rendered pages (SPAs): client-side generated content is not
+  visible without a headless browser (Playwright would be a future addition).
+- The sites' terms of use remain your responsibility: the server applies
+  robots.txt, not ToS.
+- Page encoding is detected by cheerio; pages with exotic charsets may be
+  decoded incorrectly.
