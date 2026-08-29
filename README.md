@@ -26,7 +26,7 @@ Downloads a page and extracts values via CSS selectors.
 |---|---|---|
 | `url` | string | Absolute URL of the page |
 | `selectors` | array | List of `{ name, css, attribute?, multiple? }` |
-| `max_value_length` | number | Maximum length of each extracted value; longer values are truncated (default: 2000) |
+| `max_value_length` | number | Maximum length of each extracted value; longer values are truncated (default: 2000, cap: 100000) |
 
 - `attribute`: if set (e.g. `href`, `src`), returns the attribute value
   instead of the text.
@@ -37,6 +37,12 @@ Downloads a page and extracts values via CSS selectors.
 Downloads a page and returns its readable text, optionally scoped to a CSS
 selector and truncated to `max_length` characters.
 
+| Parameter | Default | Description |
+|---|---|---|
+| `url` | — | Absolute URL of the page |
+| `selector` | — | CSS selector scoping the text; defaults to the whole document |
+| `max_length` | 20000 | Maximum number of characters returned (cap: 100000) |
+
 ### `inspect_page_structure`
 
 Returns a **condensed DOM outline** — tags, ids, classes, truncated text
@@ -45,8 +51,8 @@ relevant selectors **without loading the full page into the context**.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `max_nodes` | 200 | Maximum number of outline entries |
-| `max_text_length` | 40 | Maximum length of each sample |
+| `max_nodes` | 200 | Maximum number of outline entries (cap: 500) |
+| `max_text_length` | 40 | Maximum length of each sample (cap: 200) |
 
 ### `discover_selectors`
 
@@ -64,10 +70,21 @@ full page enters the context.
 }
 ```
 
+| Parameter | Default | Description |
+|---|---|---|
+| `url` | — | Absolute URL of the page |
+| `targets` | — | List of `{ name, keywords }`; keywords are matched case-insensitively against element text (1–10 targets, up to 10 keywords each) |
+| `max_candidates` | 5 | Maximum number of candidate selectors returned per target (cap: 10) |
+
 ### `probe_selectors`
 
 Checks selectors at low cost: for each, returns the **number of matches** and a
 sample of the first one, to refine before the final extraction.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `url` | string | Absolute URL of the page |
+| `selectors` | array | List of `{ name, css, attribute? }` (`multiple` is not supported) |
 
 ## Recommended flow
 
@@ -83,7 +100,8 @@ exists). The cache is 24 h per origin, per the RFC.
 
 - **404 / 4xx errors** → access allowed (the file is "unavailable").
 - **5xx / network / timeout errors** → extraction blocked: the file is
-  "unreachable", RFC 9309 requires a complete disallow.
+  "unreachable", RFC 9309 requires a complete disallow. Unreachable states are
+  re-checked after 5 minutes instead of being cached for 24 h.
 - **Parsing limit** of 512 KiB (the RFC requires at least 500 KiB).
 - **`crawl-delay`** is not supported (non-standard extension outside RFC 9309).
 
@@ -92,6 +110,20 @@ To disable the check (e.g. for internal test sites):
 ```bash
 MCP_DOM_EXTRACT_IGNORE_ROBOTS=1 node dist/index.js
 ```
+
+## Page caching
+
+Fetched pages are kept in an in-memory LRU cache, keyed by URL, so a
+multi-step workflow (`discover_selectors` → `probe_selectors` →
+`extract_data_from_url`) fetches each page **once** instead of once per tool
+call. Cache entries expire after a TTL, the total size is bounded (oldest
+entries are evicted first), errors are never cached, and concurrent requests
+for the same URL share a single fetch.
+
+| Env var | Default | Description |
+|---|---|---|
+| `MCP_DOM_EXTRACT_CACHE_TTL_MS` | `300000` (5 min) | How long a fetched page is reused before re-fetching |
+| `MCP_DOM_EXTRACT_CACHE_MAX_BYTES` | `52428800` (50 MiB) | Total cache size limit; set to `0` to disable caching |
 
 ## Client configuration
 

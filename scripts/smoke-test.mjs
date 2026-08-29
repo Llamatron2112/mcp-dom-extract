@@ -1,5 +1,6 @@
 // Smoke test: starts a local HTTP server with a fixture page, drives the built
 // MCP server over stdio, and prints every JSON-RPC response.
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import http from "node:http";
 
@@ -16,7 +17,12 @@ const HTML = `<!doctype html>
   </body>
 </html>`;
 
+// The page cache should collapse the 5+ fetches of the same URL into 1:
+// 1 request for /robots.txt + 1 for the page itself.
+let requestCount = 0;
+
 const httpServer = http.createServer((req, res) => {
+  requestCount += 1;
   if (req.url === "/robots.txt") {
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("User-Agent: *\nDisallow: /private/\nAllow: /\n");
@@ -155,3 +161,9 @@ await new Promise((resolve) => setTimeout(resolve, 4000));
 child.kill();
 httpServer.close();
 console.log(JSON.stringify(responses, null, 2));
+console.log(`Fixture server requests: ${requestCount}`);
+assert.equal(
+  requestCount,
+  2,
+  `expected exactly 2 requests (1 robots.txt + 1 page) thanks to the caches, but the fixture server served ${requestCount}`,
+);

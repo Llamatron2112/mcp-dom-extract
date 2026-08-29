@@ -11,15 +11,26 @@ const ROBOTS_TTL_MS = 24 * 60 * 60 * 1000;
 // Transient "unreachable" state: re-check sooner than the 24h rule cache.
 const ROBOTS_ERROR_TTL_MS = 5 * 60 * 1000;
 const robotsCache = new Map();
-async function getRobotsForOrigin(origin) {
+// Coalesces concurrent robots.txt fetches for the same origin.
+const inflightRobots = new Map();
+function getRobotsForOrigin(origin) {
     const cached = robotsCache.get(origin);
     const now = Date.now();
     if (cached) {
         const ttl = cached.outcome.kind === "deny-all" ? ROBOTS_ERROR_TTL_MS : ROBOTS_TTL_MS;
         if (now - cached.fetchedAt < ttl)
-            return cached.outcome;
+            return Promise.resolve(cached.outcome);
         robotsCache.delete(origin);
     }
+    // Reuse an in-flight robots.txt fetch instead of duplicating it.
+    const pending = inflightRobots.get(origin);
+    if (pending)
+        return pending;
+    const promise = fetchRobots(origin).finally(() => inflightRobots.delete(origin));
+    inflightRobots.set(origin, promise);
+    return promise;
+}
+async function fetchRobots(origin) {
     let outcome;
     try {
         const controller = new AbortController();
@@ -71,7 +82,49 @@ async function ensureAllowedByRobots(url) {
             `fetching ${parsed.pathname}`);
     }
 }
-export async function fetchHtml(url) {
+// How long a fetched page is reused before being re-fetched.
+const CACHE_TTL_MS = Number(process.env.MCP_DOM_EXTRACT_CACHE_TTL_MS ?? 5 * 60 * 1000);
+// Total size limit of the page cache; oldest entries are evicted first.
+// Set to 0 to disable caching entirely.
+const CACHE_MAX_BYTES = Number(process.env.MCP_DOM_EXTRACT_CACHE_MAX_BYTES ?? 50 * 1024 * 1024);
+// In-memory LRU cache of fetched pages, keyed by URL. This avoids
+// re-fetching the same page during multi-step workflows
+// (discover → probe → extract) and reduces requests to the site.
+const htmlCache = new Map();
+// Coalesces concurrent fetches of the same URL.
+const inflightFetches = new Map();
+function cacheGet(url) {
+    const entry = htmlCache.get(url);
+    if (!entry)
+        return null;
+    if (Date.now() - entry.fetchedAt >= CACHE_TTL_MS) {
+        htmlCache.delete(url);
+        return null;
+    }
+    // Refresh LRU order: the most recently used entry goes last.
+    htmlCache.delete(url);
+    htmlCache.set(url, entry);
+    return entry.html;
+}
+function cacheSet(url, html) {
+    if (CACHE_MAX_BYTES <= 0)
+        return;
+    if (html.length > CACHE_MAX_BYTES)
+        return; // don't cache oversized pages
+    htmlCache.delete(url);
+    htmlCache.set(url, { html, fetchedAt: Date.now() });
+    let total = 0;
+    for (const [, entry] of htmlCache)
+        total += entry.html.length;
+    // Evict oldest entries until the cache fits within CACHE_MAX_BYTES.
+    for (const [key, entry] of htmlCache) {
+        if (total <= CACHE_MAX_BYTES)
+            break;
+        total -= entry.html.length;
+        htmlCache.delete(key);
+    }
+}
+async function fetchPage(url) {
     if (process.env.MCP_DOM_EXTRACT_IGNORE_ROBOTS !== "1") {
         await ensureAllowedByRobots(url);
     }
@@ -89,10 +142,24 @@ export async function fetchHtml(url) {
         if (!response.ok) {
             throw new Error(`HTTP ${response.status} ${response.statusText} for ${url}`);
         }
-        return await response.text();
+        const html = await response.text();
+        cacheSet(url, html);
+        return html;
     }
     finally {
         clearTimeout(timer);
     }
+}
+export async function fetchHtml(url) {
+    const cached = cacheGet(url);
+    if (cached !== null)
+        return cached;
+    // Reuse an in-flight fetch of the same URL instead of duplicating it.
+    const pending = inflightFetches.get(url);
+    if (pending)
+        return pending;
+    const promise = fetchPage(url).finally(() => inflightFetches.delete(url));
+    inflightFetches.set(url, promise);
+    return promise;
 }
 //# sourceMappingURL=fetch-html.js.map
