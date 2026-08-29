@@ -1,0 +1,31 @@
+{
+  "name": "mcp-dom-extract",
+  "version": "0.1.0",
+  "description": "Serveur MCP qui télécharge une page web et extrait des données précises du DOM via des sélecteurs CSS",
+  "type": "module",
+  "bin": {
+    "mcp-dom-extract": "./dist/index.js"
+  },
+  "files": ["dist"],
+  "engines": {
+    "node": ">=20.18.1"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "smoke": "node scripts/smoke-test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "cheerio": "^1.2.0",
+    "domhandler": "^5.0.3",
+    "zod": "^4.5.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.8.0"
+  }
+}

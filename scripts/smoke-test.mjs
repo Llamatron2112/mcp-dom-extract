@@ -1,0 +1,125 @@
+// Smoke test: starts a local HTTP server with a fixture page, drives the built
+// MCP server over stdio, and prints every JSON-RPC response.
+import { spawn } from "node:child_process";
+import http from "node:http";
+
+const HTML = `<!doctype html>
+<html lang="fr">
+  <head><title>Page de démo</title></head>
+  <body>
+    <article class="product">
+      <h1 class="name">Widget Fancy</h1>
+      <p class="price">19,99 €</p>
+      <a class="buy-link" href="/buy?id=42">Acheter</a>
+      <ul class="features"><li>Fiable</li><li>Rapide</li><li>Économique</li></ul>
+    </article>
+  </body>
+</html>`;
+
+const httpServer = http.createServer((_req, res) => {
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+  res.end(HTML);
+});
+await new Promise((resolve) => httpServer.listen(18765, "127.0.0.1", resolve));
+
+const child = spawn("node", ["dist/index.js"], {
+  stdio: ["pipe", "pipe", "inherit"],
+});
+const responses = [];
+let buffer = "";
+child.stdout.on("data", (chunk) => {
+  buffer += chunk.toString();
+  let newlineIndex;
+  while ((newlineIndex = buffer.indexOf("\n")) >= 0) {
+    const line = buffer.slice(0, newlineIndex).trim();
+    buffer = buffer.slice(newlineIndex + 1);
+    if (line) responses.push(JSON.parse(line));
+  }
+});
+
+const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
+
+const URL = "http://127.0.0.1:18765/";
+
+send({
+  jsonrpc: "2.0",
+  id: 1,
+  method: "initialize",
+  params: {
+    protocolVersion: "2024-11-05",
+    capabilities: {},
+    clientInfo: { name: "smoke-test", version: "0.0.1" },
+  },
+});
+send({ jsonrpc: "2.0", method: "notifications/initialized" });
+send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+send({
+  jsonrpc: "2.0",
+  id: 3,
+  method: "tools/call",
+  params: {
+    name: "extract_data_from_url",
+    arguments: {
+      url: URL,
+      selectors: [
+        { name: "product_name", css: ".product .name" },
+        { name: "price", css: ".price" },
+        { name: "buy_link", css: ".buy-link", attribute: "href" },
+        { name: "features", css: ".features li", multiple: true },
+      ],
+    },
+  },
+});
+send({
+  jsonrpc: "2.0",
+  id: 4,
+  method: "tools/call",
+  params: {
+    name: "extract_page_text",
+    arguments: { url: URL, max_length: 120 },
+  },
+});
+send({
+  jsonrpc: "2.0",
+  id: 5,
+  method: "tools/call",
+  params: {
+    name: "inspect_page_structure",
+    arguments: { url: URL, max_nodes: 100 },
+  },
+});
+send({
+  jsonrpc: "2.0",
+  id: 6,
+  method: "tools/call",
+  params: {
+    name: "discover_selectors",
+    arguments: {
+      url: URL,
+      targets: [
+        { name: "price", keywords: ["19,99"] },
+        { name: "buy_link", keywords: ["Acheter"] },
+      ],
+    },
+  },
+});
+send({
+  jsonrpc: "2.0",
+  id: 7,
+  method: "tools/call",
+  params: {
+    name: "probe_selectors",
+    arguments: {
+      url: URL,
+      selectors: [
+        { name: "price", css: ".price" },
+        { name: "missing", css: ".does-not-exist" },
+      ],
+    },
+  },
+});
+
+await new Promise((resolve) => setTimeout(resolve, 4000));
+child.kill();
+httpServer.close();
+console.log(JSON.stringify(responses, null, 2));
