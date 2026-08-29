@@ -136,6 +136,20 @@ send({
     },
   },
 });
+// Custom max_value_length: "Fancy Widget" must be truncated to "Fancy…".
+send({
+  jsonrpc: "2.0",
+  id: 9,
+  method: "tools/call",
+  params: {
+    name: "extract_data_from_url",
+    arguments: {
+      url: URL,
+      max_value_length: 5,
+      selectors: [{ name: "short_name", css: ".product .name" }],
+    },
+  },
+});
 
 await new Promise((resolve) => setTimeout(resolve, 4000));
 child.kill();

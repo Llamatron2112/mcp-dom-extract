@@ -10,8 +10,6 @@ import { normalizeText, truncate } from "./dom-utils.js";
 import { buildOutline } from "./outline.js";
 import { discoverCandidates } from "./discover.js";
 
-const MAX_VALUE_LENGTH = 20_000;
-
 const server = new McpServer({
   name: "mcp-dom-extract",
   version: "0.1.0",
@@ -42,8 +40,16 @@ server.tool(
   {
     url: z.string().url("Must be a valid absolute URL"),
     selectors: z.array(selectorSchema).min(1, "At least one selector is required"),
+    max_value_length: z
+      .number()
+      .int()
+      .positive()
+      .max(100_000)
+      .optional()
+      .default(2_000)
+      .describe("Maximum length of each extracted value; longer values are truncated"),
   },
-  async ({ url, selectors }) => {
+  async ({ url, selectors, max_value_length }) => {
     try {
       const html = await fetchHtml(url);
       const $ = cheerio.load(html);
@@ -58,7 +64,7 @@ server.tool(
             : $element.text();
           if (raw === undefined || raw === null) return;
           const value = selector.attribute ? raw.trim() : normalizeText(raw);
-          if (value) values.push(truncate(value, MAX_VALUE_LENGTH));
+          if (value) values.push(truncate(value, max_value_length));
         });
         extracted[selector.name] = selector.multiple
           ? values

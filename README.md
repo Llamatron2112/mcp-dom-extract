@@ -26,6 +26,7 @@ Downloads a page and extracts values via CSS selectors.
 |---|---|---|
 | `url` | string | Absolute URL of the page |
 | `selectors` | array | List of `{ name, css, attribute?, multiple? }` |
+| `max_value_length` | number | Maximum length of each extracted value; longer values are truncated (default: 2000) |
 
 - `attribute`: if set (e.g. `href`, `src`), returns the attribute value
   instead of the text.
